@@ -1,0 +1,78 @@
+name: Build Library Packs
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'packs.txt', 'tools/**', '.github/workflows/libs.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [ arm64_v8a, armeabi_v7a ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build packs for ${{ matrix.abi }}
+        env:
+          XD_ABIS: ${{ matrix.abi }}
+        run: python tools/build_packs.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ matrix.abi }}
+          path: out/
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packs-*
+          path: out
+          merge-multiple: true
+
+      - name: Merge index + report
+        run: python tools/merge_index.py
+
+      # Shell tools for the in-app Terminal (static busybox: ls, grep, sed, awk, tar, wget, vi, ...)
+      - name: Fetch busybox
+        run: |
+          B=https://busybox.net/downloads/binaries/1.31.0-defconfig-multiarch-musl
+          curl -fL -o out/busybox-arm64_v8a   $B/busybox-armv8l || true
+          curl -fL -o out/busybox-armeabi_v7a $B/busybox-armv7l || true
+          F=out
+          curl -fL -o $F/font-JetBrainsMono.ttf https://github.com/JetBrains/JetBrainsMono/raw/master/fonts/ttf/JetBrainsMono-Regular.ttf || true
+          curl -fL -o $F/font-FiraCode.ttf https://github.com/tonsky/FiraCode/raw/master/distr/ttf/FiraCode-Regular.ttf || true
+          curl -fL -o $F/font-SourceCodePro.ttf https://github.com/adobe-fonts/source-code-pro/raw/release/TTF/SourceCodePro-Regular.ttf || true
+          curl -fL -o $F/font-Hack.ttf https://github.com/source-foundry/Hack/raw/master/build/ttf/Hack-Regular.ttf || true
+          curl -fL -o $F/font-RobotoMono.ttf https://github.com/googlefonts/RobotoMono/raw/main/fonts/ttf/RobotoMono-Regular.ttf || true
+          find out -size 0 -delete
+          ls -la out | tail -8
+
+      - name: Publish to Release "libs"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete libs --yes --cleanup-tag || true
+          gh release create libs out/* --target "${{ github.sha }}" \
+            --title "Library packs" \
+            --notes "Prebuilt Android library packs for X-Droid. See build-report.txt for skipped libraries."

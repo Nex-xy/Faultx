@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.xdroid.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.xdroid.app"
+        minSdk 24
+        targetSdk 28
+        versionCode 1
+        versionName "1.0"
+
+        ndk {
+            // ARMv7 + ARM64 = প্রায় সব Android ফোন
+            abiFilters "armeabi-v7a", "arm64-v8a"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+// কোন requirements ফাইল ব্যবহার হবে (workflow-এ -PreqFile দিয়ে বদলানো যায়)
+def reqName = project.findProperty("reqFile") ?: "requirements.txt"
+
+chaquopy {
+    defaultConfig {
+        version "3.11"
+        pip {
+            for (String line : rootProject.file(reqName).readLines()) {
+                def s = line.trim()
+                if (s && !s.startsWith("#")) {
+                    install(s)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,10 @@
+# BASE libraries: bundled inside the APK (keeps the app small).
+# Everything else lives in packs.txt and is downloaded from your GitHub repo on demand.
+numpy
+requests
+beautifulsoup4
+tqdm
+rich
+colorama
+python-dateutil
+pytz
